@@ -1,0 +1,354 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>Mosswake</title>
+<meta name="theme-color" content="#092c30">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mosswake">
+<link rel="icon" href="./favicon.png">
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#092c30;color:#fff5d8;font:15px system-ui;overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;pointer-events:none}
+header{top:0;padding:calc(22px + env(safe-area-inset-top)) 3.5vw 35px;gap:10px;background:linear-gradient(#061e29ac,transparent)}
+h1,h2{font:normal 38px Georgia;margin:0;letter-spacing:-1.5px}
+small{font:600 11px system-ui;letter-spacing:2px;color:#ffe7a7;text-transform:uppercase}
+#day{margin-top:5px;display:block}
+button{pointer-events:auto;color:inherit;font:inherit;border:none;background:none;cursor:pointer;min-width:46px;min-height:46px;display:flex;align-items:center;justify-content:center;gap:7px;border-radius:32px;transition:.2s}
+button:active{transform:scale(.92)}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+header button,nav,#tip{background:#082931be;border:1px solid #fdf5c840;backdrop-filter:blur(14px);box-shadow:0 6px 25px #00161926}
+header button:last-child{padding:0 16px}
+footer{bottom:calc(22px + env(safe-area-inset-bottom));flex-direction:column;gap:14px}
+nav{display:flex;padding:6px;border-radius:44px}
+nav button{width:108px;min-height:54px;font:17px Georgia}
+nav svg{color:#ffdb91}
+nav button.on{background:#ffe3a6;color:#193938}
+.on svg{color:inherit}
+#tip{font:italic 17px/1.3 Georgia;text-align:center;border-radius:23px;padding:9px 18px;max-width:92vw}
+dialog{background:#f9efd7;color:#233e38;width:min(420px,92vw);border:0;border-radius:26px;padding:26px;max-height:80dvh;box-shadow:0 15px 100px #03181c80}
+dialog::backdrop{background:#03222a80;backdrop-filter:blur(5px)}
+dialog button{background:#23554c;color:#fff5d8;padding:0 16px}
+#close{float:right;font-size:23px;padding:0}
+dialog small{color:#876029}p{line-height:1.55}hr{border:0;border-top:1px solid #bfa97866;margin:20px 0}
+input{font:inherit;color:inherit;background:transparent;border:1px solid #a49470;border-radius:14px;width:60%;padding:10px;user-select:text}
+@media(max-width:600px){h1{font-size:30px}header{gap:7px}header span{display:none}header button:last-child{padding:0}nav button{width:28vw;font-size:16px}#tip{font-size:15px}}
+@media(max-height:530px){footer{bottom:6px;gap:5px}nav{padding:2px}nav button{min-height:44px}header{padding:8px 14px;background:none}h1{font-size:25px}#tip{position:fixed;left:10px;bottom:70px;font-size:14px;max-width:23vw;padding:8px}}
+</style>
+<canvas id="scene" aria-label="Living moss island. Tap a creature, bloom or patch of moss."></canvas>
+<header><div style="margin-right:auto"><h1>Mosswake</h1><small id="day"></small></div><button id="sound" aria-label="Toggle sound"></button><button id="book" aria-label="Open journal"></button></header>
+<footer><div id="tip">Tap a little one, or bring the rain.</div><nav><button id="rain"></button><button id="sun"></button><button id="hum"></button></nav></footer>
+<dialog id="panel"><button id="close" aria-label="Close">×</button><section id="content"></section></dialog>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),cv=$('scene'),g=cv.getContext('2d'),TAU=2*Math.PI,{sin,cos,min,max,floor,abs}=Math
+const paths={rain:'M5 14C0 12 2 5 7 6C10 0 17 3 18 7C24 7 24 14 19 14H5M8 17L6 21M13 17L11 21M18 17L16 21',sun:'M17 12a5 5 0 1 0 -10 0a5 5 0 1 0 10 0M12 1V4M12 20V23M1 12H4M20 12H23M4 4L6 6M18 18L20 20M4 20L6 18M18 6L20 4',hum:'M9 17V6L20 3V15M9 17a3 2.5 0 1 1-6 1a3 2.5 0 1 1 6-1M20 15a3 2.5 0 1 1-6 1a3 2.5 0 1 1 6-1M9 10L20 7',book:'M12 6Q7 2 2 4V20Q7 18 12 21Q17 18 22 20V4Q17 2 12 6V21',sound:'M3 9H7L12 5V19L7 15H3ZM16 9Q19 12 16 15M19 5Q25 12 19 19',mute:'M3 9H7L12 5V19L7 15H3ZM17 10L22 15M17 15L22 10'}
+function icon(k,label=''){return '<svg viewBox="0 0 24 24"><path d="'+paths[k]+'"/></svg>'+label}
+for(let k of ['rain','sun','hum'])$(k).innerHTML=icon(k,k[0].toUpperCase()+k.slice(1))
+$('book').innerHTML=icon('book','<span>Journal</span>');$('sound').innerHTML=icon('mute')
+let seed=173,rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),rand=(a,b)=>a+rnd()*(b-a)
+let W,H,D,Z,X,Y,bg,land,C=g,t=0,mode='',until=0,msgTime=7,notes=[],particles=[],flowers=[],food=[],focus=null,ac,enabled=false
+function resident(name,i){return {name,i,x:[-158,154,-28,217][i],to:0,wait:3+i*2,bond:0,belly:62,activity:'Listening',visits:0}}
+let s={time:24,water:52,light:62,growth:0,cycles:0,fruit:2,nectar:0,notes:[],pets:[resident('Pip',0),resident('Mallow',1)],saved:Date.now(),songs:0,weather:0,seed:Math.random()*1e6|0}
+try{s=JSON.parse(localStorage.getItem('mosswake1'))||s}catch{}
+const clamp=n=>max(0,min(100,n)),day=()=>1+floor(s.time/360),phase=()=>['Dawn','Morning','High sun','Afternoon','Dusk','Night'][floor(s.time/60)%6]
+function save(){s.saved=Date.now();try{localStorage.setItem('mosswake1',JSON.stringify(s))}catch{$('day').textContent='Saving unavailable'}}
+function say(a,d=5){$('tip').textContent=a;msgTime=t+d}
+function record(a){s.notes.unshift([day(),a]);s.notes.length=min(s.notes.length,45);say(a,6)}
+function at(x,y,a=0,k=1,l=k){C.save();C.translate(x,y);C.rotate(a);C.scale(k,l)}
+function end(){C.restore()}
+function oval(x,y,w,h,c,a=0){C.fillStyle=c;C.beginPath();C.ellipse(x,y,w,h,a,0,TAU);C.fill()}
+function path(d,c,w=0){let p=new Path2D(d);if(w){C.strokeStyle=c;C.lineWidth=w;C.lineCap='round';C.stroke(p)}else{C.fillStyle=c;C.fill(p)}}
+function grad(x,y,u,v,...colors){let q=C.createLinearGradient(x,y,u,v);colors.forEach((c,i)=>q.addColorStop(i/(colors.length-1),c));return q}
+function glow(x,y,r,c){let q=C.createRadialGradient(x,y,0,x,y,r);q.addColorStop(0,c);q.addColorStop(1,c.slice(0,7)+'00');oval(x,y,r,r,q)}
+function fill(x,y,w,h,c){C.fillStyle=c;C.fillRect(x,y,w,h)}
+function layer(){let l=document.createElement('canvas');l.width=cv.width;l.height=cv.height;C=l.getContext('2d');C.setTransform(D*Z,0,0,D*Z,X*D,Y*D);return l}
+function leaf(x,y,a,k,shade=0){
+ at(x,y,a,k)
+ const d='M0 0Q12 -57 110 -13Q128 -5 140 -9C98 5 61 50 0 0'
+ path(d,shade===2?'#0d423e':grad(10,-24,52,29,...(shade?['#bbe654','#66ad3e','#186752']:['#97d951','#289360','#085656'])))
+ path('M0 0Q38 -11 139 -9Q70 -5 0 0','#efff9b99')
+ if(shade!==2){path('M6 -8Q32 -44 101 -16Q41 -34 6 -8','#edffa988')
+ for(let i=1;i<6;i++)path('M'+(i*16)+' -5q12 4 19 '+(23-i*2),'#b3ed833c',1.3)}
+ end()
+}
+function mushroom(x,y,k){
+ at(x,y,0,k);path('M-7 0Q1 -14 -6 -37H5L9 0Z',grad(-6,0,7,0,'#c28e6e','#fff2bc','#b79564'))
+ oval(0,-34,24,6,'#ffd497');path('M-25 -34Q-16 -65 1 -62Q17 -62 26 -34Q7 -28 -25 -34',grad(0,-62,0,-30,'#ffcf73','#f37b47','#b63437'))
+ oval(-7,-53,5,3,'#fff1bd',-.5);oval(10,-44,4,3,'#fff1bd');oval(-16,-41,2,2,'#fff1bd');end()
+}
+function resize(){
+ W=innerWidth;H=innerHeight;D=min(2,devicePixelRatio||1);cv.width=W*D;cv.height=H*D
+ Z=min(W/715,H/(H<530?735:820));X=W/2;Y=H*.49-375*Z
+ const w=W/Z,h=H/Z,top=-Y/Z
+ bg=layer();seed=349
+ fill(-w/2,top,w,h,grad(0,top,0,630,'#102f42','#32747a','#a6c67c','#498c72'))
+ glow(-110,215,425,'#fff9b0cf')
+ for(let i=0;i<48;i++){
+ let x=rand(-w*.6,w*.6),r=rand(9,84),a=abs(x)/w
+ at(x,610,rand(-.15,.15));fill(-r,top-950,r*1.6,1000-top,'#073f4640');end()
+ }
+ for(let i=0;i<680;i++){
+ let x=rand(-w*.6,w*.6),y=rand(top,670),r=rand(7,86)
+ if(y>490||abs(x)>w*.32||y<top+100)oval(x,y,r,r*.9,y>490?'#0f53542b':'#032d3d21')
+ }
+ for(let i=0;i<130;i++)glow(rand(-w/2,w/2),rand(top,600),rand(14,75),'#ffffbd30')
+ for(let i=0;i<65;i++)oval(rand(-w/2,w/2),rand(top,600),rand(3,19),rand(3,19),'#fcffbb18')
+ for(let i=0;i<6;i++){at(-100+i*50,top,.45);fill(0,0,rand(8,48),h,grad(0,0,0,h,'#ffeeb21c','#fffeba00'));end()}
+ fill(-w/2,625,w,h,grad(0,625,0,top+h,'#438680','#154a54','#082639'))
+ for(let i=0;i<320;i++)oval(rand(-w/2,w/2),rand(627,top+h),rand(4,96),rand(.3,1.6),'#a7f3b527')
+ for(let k of [-1,1]){
+ at(k*w/2,0,0,-k,1)
+ for(let i=0;i<16;i++){let x=rand(0,w*.24),y=rand(top-260,top+8)
+ path('M'+x+' '+(top-15)+'q-10 130 8 '+(y-top+285),'#143d3e',3)
+ for(let j=0;j<7;j++)leaf(x+6,y+275-j*27,.7, (j%2?1:-1)*rand(.14,.4),2)}
+ for(let i=0;i<28;i++)leaf(rand(-60,w*.18),rand(top+h-66,top+h+100),rand(-2,-.3),rand(.7,2.2),2)
+ end()}
+ land=layer();seed=567
+ oval(0,637,312,18,'#062c39a0')
+ path('M-300 518Q-255 659 14 639Q260 644 293 513Z',grad(0,510,0,641,'#624838','#342b2b','#152f36'))
+ for(let i=0;i<220;i++){
+ let a=rand(0,TAU),r=Math.sqrt(rnd()),x=263*cos(a)*r,y=562+62*sin(a)*r
+ oval(x,y,rand(8,39),rand(6,23),['#483937','#243338','#2e3a38','#553d32'][i%4],rand(-.3,.3))}
+ for(let i=0;i<21;i++){at(rand(-230,230),538,rand(-.4,.4));path('M0 0Q-21 41 7 56T4 95',grad(0,0,0,95,'#a4844c','#574137','#2e3230'),rand(2,8));end()}
+ for(let i=0;i<58;i++){let x=rand(-282,282);leaf(x,495+x*x*.00032,rand(-2.7,-.35),rand(.24,.75),i%3)}
+ oval(0,515,311,69,grad(0,466,0,585,'#badb54','#86b63d','#155548'))
+ for(let i=0;i<2600;i++){
+ let a=rand(0,TAU),r=Math.sqrt(rnd()),x=305*cos(a)*r,y=516+63*sin(a)*r,b=rand(1,10)
+ oval(x,y,b,b*.76,'hsla('+(78+r*23)+',57%,'+(49-(y-516)*.34+rand(-12,12))+'%,.78)')}
+ for(let i=0;i<44;i++){let x=rand(-290,290),y=515+61*Math.sqrt(1-(x/305)**2)
+ for(let j=0;j<rand(3,16);j++){oval(x+3*sin(j),y+j*4,6-j*.23,6,'hsl('+(96+j*3)+',55%,'+(39-j*1.5)+'%)')}}
+ for(let i=0;i<900;i++){let x=rand(-300,300),y=516+rand(-1,1)*57*Math.sqrt(1-(x/300)**2)
+ oval(x,y,rand(.6,2.5),rand(1,4),'#eeff8b78',rand(-1,1))}
+ for(let i=0;i<30;i++){let x=rand(-272,272),y=538+rand(-12,15)
+ if(abs(x)<90)continue
+ at(x,y,0,rand(.36,.85));path('M0 0L2 -19','#437934',2)
+ for(let j=0;j<5;j++)oval(2+5*cos(j*TAU/5),-19+5*sin(j*TAU/5),4,3,i%2?'#ffeeba':'#ffc68e',j*TAU/5)
+ oval(2,-19,3,3,'#fa9831');end()}
+ mushroom(-249,508,.84);mushroom(-215,514,.47);mushroom(242,515,.55);mushroom(264,513,.85);mushroom(284,523,.35)
+ C=g
+}
+
+function bloom(x,y,a,k,i){
+ flowers.push({x,y,i})
+ at(x,y,a+.06*sin(t*1.5+i),k)
+ glow(0,42,75,'#ffca6899')
+ for(let j=-1;j<=1;j++){let h=56+7*cos(t*2+j);path('M0 24L'+j*12+' '+h,'#ffe59a',2);oval(j*12,h,4,6,'#fffbc5')}
+ oval(0,42,37,9,'#ffdc7f')
+ for(let j of [-1,1,0]){
+ at(j*14,0,-.32*j,1,j?1:1.17)
+ path('M0 -5C-17 0 -11 23 -24 38Q-11 33 0 44Q12 34 24 38C10 22 16 3 0 -5',grad(0,-5,0,44,...(i<3?['#bd395e','#fb7665','#ffb879','#fff3b7']:['#913c87','#e983b3','#ffdaa0','#fff8ce'])))
+ path('M-3 1Q-12 10 -13 30Q-6 20 -3 1','#fff2b685');end()}
+ path('M-17 6Q-3 -10 16 4L7 3L2 10L-4 3Z','#84be46');end()
+}
+const stems=[[-190,286,-.23,.94],[22,155,.12,1.13],[183,268,.32,.92],[-111,202,-.2,.76],[118,191,.23,.71],[-245,378,-.2,.7],[247,363,.2,.71]]
+function plant(){
+ const sway=sin(t*.75)*5, droop=max(0,45-s.water)*.86
+ flowers=[]
+ for(let i=0;i<min(7,3+s.cycles);i++){
+ let [xx,y,a,k]=stems[i],x=xx+sway+sin(i+t)*2
+ y+=droop
+ let d='M0 490C'+(-x*.36-72)+' 341 '+(x-55)+' '+(y-123)+' '+x+' '+y
+ path(d,'#164f3f',i==1?20:11);path(d,grad(0,y,0,480,'#bdde57','#509b3e','#18593f'),i==1?15:8);path(d,'#d5eb6a78',2)
+ bloom(x,y,a,k*(.86+.14*s.light/70),i)
+ }
+ for(let [x,y,a,k,h] of [[-43,333,3.02,.92,0],[-30,311,-.53,1,1],[-42,271,-2.37,.85,1],[6,389,-.32,1.5,0],[-24,406,-2.98,1.4,1],[15,447,-.12,1.34,1],[-2,460,-2.9,1.37,0],[-41,249,-.36,.56,0]]){
+ leaf(x,y,a+sin(t*1.3+y)*.038+(x<0?-1:1)*droop*.005,k,h)
+ }
+ // The hollow at the foot of the stem
+ at(0,502)
+ oval(0,2,83,13,'#183d3777')
+ path('M-61 3L-51 -68Q-3 -108 51 -68L63 3Z',grad(-62,0,60,0,'#644336','#c78545','#724735'))
+ for(let j=-5;j<=5;j++)path('M'+j*10+' -65l'+j*1.4+' 67','#482d2945',2)
+ path('M-26 2L-26 -27A26 26 0 0 1 26 -27L26 2Z','#422e2c')
+ path('M-20 2L-20 -26A20 20 0 0 1 20 -26L20 2Z','#85432c')
+ for(let j of [-39,0,39]){let y=j?-29:-32;glow(j,y,34,'#ffae396e');oval(j,y,11,11,'#613b28');oval(j,y,8,8,'#ffeb92');fill(j-1,y-8,2,16,'#9e5624');fill(j-8,y-1,16,2,'#9e5624')}
+ oval(14,-10,3,3,'#ffda76')
+ path('M-79 -51Q-43 -97 2 -112Q47 -97 79 -51Q23 -40 -2 -53Q-42 -40 -79 -51',grad(0,-112,0,-40,'#ecb541','#c86835','#643128'))
+ for(let j=-3;j<=3;j++)leaf(0,-108,1.57-j*.33,.41+abs(j)*.085,j%2?0:1)
+ end()
+ for(let i=0;i<s.fruit;i++){
+ let x=[-122,113,-94,149,-154][i],y=[402,433,345,349,385][i]+sin(i+t*2)*2
+ path('M'+x+' '+y+'q-4 -15 4 -29','#466730',2)
+ glow(x,y,30,'#ffbf6166');oval(x,y,11,14,grad(x-8,y-10,x+6,y+12,'#ffe075','#ff724c','#bf2d52'));oval(x-4,y-5,3,4,'#fff5af')
+ flowers.push({x,y,i:10+i})
+ }
+}
+const colors=[['#fff7c9','#e8a854','#ff8662'],['#c3fff1','#49c6b2','#9fdd4e'],['#ffddd5','#ee8889','#ffcc50'],['#dcd7ff','#9b80d1','#7be3ec']]
+function ground(x){return 534-.00032*x*x}
+function pet(p){
+ let x=p.x,y=ground(x),moving=abs(x-p.to)>2&&!p.wait,sleep=p.activity==='Sleeping',hop=max(0,(p.jump||0)-t),b=moving?abs(sin(t*8))*9:0
+ let [lo,hi,ear]=colors[p.i]
+ oval(x,y,30,7,'#21452b77')
+ at(x,y-b-hop*39,0,(p.dir||1)*(p.i>1?.82:1),(sleep?.68:1)*(p.i>1?.82:1)*(1+sin(t*3+p.i)*.027))
+ let fur=grad(-4,-67,3,-4,lo,lo,hi)
+ at(-19,-19,sin(t*3)*.18);oval(-11,-3,16,13,hi);oval(-16,-6,10,7,lo);end()
+ for(let j of [-1,1]){
+ oval(j*12,-5,9,5,hi)
+ at(j*15,-48,j*(sleep?1.1:.36+.12*sin(t*2+j)),1,p.i%2?1.25:.87)
+ oval(0,-9,9,18,fur);oval(0,-10,5,12,ear);end()}
+ path('M-25 -9Q-34 -19 -30 -41C-26 -68 22 -68 30 -45Q36 -25 26 -9C19 1 -17 1 -25 -9',fur)
+ oval(2,-16,16,12,lo)
+ at(0,-58,.12*sin(t*2));leaf(0,1,-.65,.205,1);leaf(1,1,-2.55,.155);end()
+ for(let j of [-1,1]){
+ let u=5+j*13
+ oval(u+j*4,-26,5,2.7,'#ff947eb8')
+ if(sleep||sin(t*2.3+p.i*3)>.989||hop>0)path('M'+(u-4)+' -34q4 '+(hop>0?-6:5)+' 8 0','#243039',2.5)
+ else{oval(u,-34,4.4,6,'#222936');oval(u+1,-36,1.6,1.8,'#fff')}
+ oval(j*18,-16,5,8,lo,j*.42)}
+ path('M2 -29q3 4 6 0','#522f33',1.8)
+ if(p.activity==='Bringing a pebble home'){oval(9,-14,12,7,'#bb9273');oval(7,-16,7,2,'#ffe9ba')}
+ if(sleep){C.fillStyle='#fff8cf';C.font='italic 18px Georgia';C.fillText('z',30,-66+sin(t)*5)}
+ end()
+}
+function burst(x,y,type,n=9){
+ for(let j=0;j<n;j++)particles.push({x,y,v:rand(-38,38),u:rand(-66,-20),life:rand(.8,1.8),type})}
+function tone(f,len=.8,v=.055){
+ if(!enabled||!ac)return
+ let a=ac.currentTime,o=ac.createOscillator(),gain=ac.createGain()
+ o.frequency.value=f;o.connect(gain);gain.connect(ac.destination)
+ gain.gain.setValueAtTime(.0001,a);gain.gain.exponentialRampToValueAtTime(v,a+.035);gain.gain.exponentialRampToValueAtTime(.0001,a+len)
+ o.start();o.stop(a+len+.01)
+}
+function tune(arr){arr.forEach((v,i)=>setTimeout(()=>tone(v),i*180))}
+$('sound').onclick=()=>{if(!ac)ac=new(window.AudioContext||window.webkitAudioContext)();ac.resume();enabled=!enabled;$('sound').innerHTML=icon(enabled?'sound':'mute');if(enabled)tune([392,587,784])}
+function cycle(){
+ s.growth-=100;s.cycles++;s.fruit=min(5,s.fruit+2);burst(0,280,'✦',35);tune([392,494,587,784])
+ record(s.cycles<=4?'A new bell has opened above the hollow.':'The bells have set fresh fruit.')
+}
+function tick(dt){
+ s.time+=dt
+ let wet=mode==='rain',warm=mode==='sun'
+ s.water=clamp(s.water+dt*(wet?6:warm?-.95:-.18))
+ s.light=clamp(s.light+dt*(warm?6:wet?-.75:-.15))
+ if(s.water>18&&s.light>18)s.growth+=dt*(wet||warm?1.55:.54)
+ if(s.growth>=100)cycle()
+ if(floor(s.time/48)!==floor((s.time-dt)/48)&&s.water>18&&s.light>18)s.fruit=min(5,s.fruit+1)
+ for(let p of s.pets){
+ p.belly=max(0,p.belly-dt*.43);p.wait=max(0,p.wait-dt)
+ if(p.wait)continue
+ if(abs(p.x-p.to)>2){
+ p.dir=Math.sign(p.to-p.x);p.x+=p.dir*min(abs(p.to-p.x),dt*(p.i%2?36:47));continue}
+ const j=food.findIndex(f=>abs(f-p.x)<34)
+ if(j>=0){food.splice(j,1);p.belly=100;p.bond++;p.activity='Eating';p.wait=4;burst(p.x,481,'♥',3);tone(660);say(p.name+' found a honeyberry.');continue}
+ if(food.length){p.to=food[0];p.activity='Following a scent';continue}
+ if(p.belly<40&&s.fruit){s.fruit--;p.belly=96;p.wait=3;p.activity='Foraging';burst(p.x,490,'✦');continue}
+ if(p.activity==='Bringing a pebble home'){
+ s.stones=(s.stones||0)+1;p.activity='Admiring the collection';p.wait=5
+ burst(p.x,490,'✦',6);tone(392)
+ if(s.stones===1||s.stones===6)record(p.name+(s.stones===1?' left a warm pebble by the door.':' finished a little stone path.'))
+ continue}
+ if(p.i===0&&abs(p.x)>114&&(s.stones||0)<6&&phase()!=='Night'){
+ p.activity='Bringing a pebble home';p.to=-10;p.wait=1;continue}
+ let friend=s.pets.find(q=>q!==p&&abs(q.x-p.x)<65&&q.activity==='Sleeping')
+ if(friend&&p.belly>40){p.activity='Sleeping';p.wait=friend.wait;p.dir=friend.x>p.x?1:-1
+ if(!s.snuggle){s.snuggle=true;record(p.name+' curled up beside '+friend.name+'.')}continue}
+ if((phase()==='Night'||Math.random()<(p.i===1?.23:.09))&&p.belly>28){p.wait=rand(8,21);p.activity='Sleeping';continue}
+ p.to=rand(-227,227);p.wait=rand(1,5);p.activity=wet?'Playing in rain':p.belly<30?'Looking for fruit':'Exploring'
+ }
+ if(s.pets.length<4&&s.cycles>=(s.pets.length===2?2:5)&&s.pets.every(p=>p.bond>=3)){
+ let p=resident(s.pets.length===2?'Fig':'Lumi',s.pets.length);s.pets.push(p);record(p.name+' moved into the hollow!');burst(0,458,'♥',20);tune([330,392,494,659])}
+}
+function away(){
+ let prior=s.growth;let sec=max(0,(Date.now()-s.saved)/1000)
+ if(sec<15)return
+ s.time+=sec;s.water=max(min(s.water,24),s.water-min(42,sec/120));s.light=max(min(s.light,24),s.light-min(36,sec/160))
+ if(s.water>18&&s.light>18){s.growth+=min(200,sec/12);while(s.growth>=100)cycle();s.fruit=min(5,s.fruit+floor(sec/300))}
+ for(let p of s.pets){p.belly=max(32,p.belly-min(28,sec/180));p.jump=0}
+ say(s.growth!==prior?'While you were away, the hollow kept growing.':'The hollow stirs at your return.',7);save()
+}
+function act(k){
+ mode=k;until=t+(k==='hum'?5:9)
+ for(let a of ['sun','rain','hum'])$(a).classList.toggle('on',k===a)
+ if(k==='rain'){say('The moss drinks. Watch the leaves lift.');tune([659,587,494]);burst(-122,410,'✧')}
+ if(k==='sun'){say('Warmth gathers in the bells.');tune([392,494,587]);burst(12,239,'✦')}
+ if(k==='hum'){
+ s.songs++;tune([330,392,494,587])
+ for(let p of s.pets){p.to=(p.i%2?1:-1)*(48+floor(p.i/2)*80);p.wait=0;p.activity='Coming to sing';p.bond++;p.jump=t+.52;burst(p.x,455,'♪',4);setTimeout(()=>tone(659+p.i*125),950+p.i*230)}
+ if(s.songs===1)record(s.pets[0].name+' and '+s.pets[1].name+' learned your tune.');else say('They remember the melody.');s.growth+=3}
+ save()
+}
+for(let k of ['rain','sun','hum'])$(k).onclick=()=>act(k)
+
+function journal(p){
+ const box=$('content')
+ box.innerHTML=p?'<small>Resident '+(p.i+1)+'</small><h2></h2><p>'+p.activity+' · '+(p.belly<40?'Hungry':'Well fed')+'<br>'+['Collects warm pebbles. Always the first to answer a song.','Likes long naps and the sound of rain on leaves.','Born under the violet bells. Prefers company.','Keeps watch over the pond at dusk.'][p.i]+'</p><p>'+p.bond+' shared moment'+(p.bond===1?'':'s')+'</p><div style="display:flex;gap:8px"><input maxlength="14" aria-label="Name"><button id="rename">Rename</button></div><hr><button id="feed">Offer a berry · '+s.fruit+'</button>':
+ '<small>Field journal &nbsp; / &nbsp; Day '+day()+'</small><h2>The hollow</h2><p>Moisture '+floor(s.water)+'% &nbsp; · &nbsp; Light '+floor(s.light)+'%<br>'+ (s.cycles<4?'Next bell':'Next harvest')+' '+floor(s.growth)+'% &nbsp; · &nbsp; '+s.fruit+' berries</p><p>Keep moisture and light above 18% to grow. Tap orange berries to drop them. Hum to gather your friends, or tap one to feed and name it.</p><hr><small>Residents</small><div id="list"></div><p>'+(s.pets.length===4?'All four residents have found a home.':'Welcome a new friend after '+(s.pets.length===2?2:5)+' growth cycles and 3 shared moments with each resident. Songs and meals count. You’ve completed '+s.cycles+' cycles.')+'</p><hr><small>Memories</small><div id="mem"></div><p>One day lasts six minutes. The hollow rests after a little growth while you’re away. Saved in this browser.</p>'
+ if(p){
+ box.querySelector('h2').textContent=p.name
+ let input=box.querySelector('input');input.value=p.name
+ $('rename').onclick=()=>{if(input.value.trim()){p.name=input.value.trim();save();journal(p)}}
+ $('feed').onclick=()=>{$('panel').close();if(!s.fruit){say('The bells need light and moisture to set fruit.');return}
+ s.fruit--;p.belly=100;p.bond++;p.jump=t+.5;p.wait=3;p.activity='Eating';burst(p.x,463,'♥');tune([523,659]);say(p.name+' leans into your hand.');save()}
+ }else{
+ for(let p of s.pets){let b=document.createElement('button');b.style='margin:7px 0;width:100%;justify-content:space-between';b.textContent=p.name+'   ·   '+p.bond+' shared moment'+(p.bond===1?'':'s')+'';b.onclick=()=>journal(p);$('list').append(b)}
+ for(let [d,a] of [...s.notes,[1,'Two small shapes stirred beneath the bells.']]){let r=document.createElement('p');r.textContent='Day '+d+' — '+a;$('mem').append(r)}}
+ if(!$('panel').open)$('panel').showModal();$('panel').scrollTop=0
+}
+$('book').onclick=()=>journal();$('close').onclick=()=>$('panel').close()
+$('panel').onclick=e=>{if(e.target===$('panel')&&e.clientX<$('panel').getBoundingClientRect().left)$('panel').close()}
+cv.onpointerdown=e=>{
+ let x=(e.clientX-X)/Z,y=(e.clientY-Y)/Z
+ let p=s.pets.slice().sort((a,b)=>abs(a.x-x)-abs(b.x-x))[0]
+ if(abs(p.x-x)<max(38,22/Z)&&abs(y-ground(p.x)+34)<max(45,22/Z)){p.jump=t+.52;burst(p.x,460,'♥',4);tone(523);journal(p);return}
+ let f=flowers.find(v=>v.i>=10&&Math.hypot(v.x-x,v.y-y)<max(19,19/Z))
+ if(f){s.fruit--;food.push(f.x);burst(f.x,f.y,'✦');say('Someone has caught the scent.');for(let p of s.pets){p.wait=0;p.to=f.x;p.activity='Following a scent'}save();return}
+ f=flowers.find(v=>v.i<10&&Math.hypot(v.x-x,v.y+32-y)<56)
+ if(f){tone([392,494,587,659,784,880,988][f.i]);burst(f.x,f.y+53,'♪',5)
+ notes.push(f.i);notes=notes.slice(-3)
+ if(notes.join()==='0,1,2'&&t>(s.lastTune||-1)){s.lastTune=t+25;s.growth+=15;record('Three bells in order woke a cloud of pollen.');burst(0,280,'✦',40)}
+ else say('The bells sing from left to right.');return}
+ if(abs(x)<68&&y>395&&y<508){journal();return}
+ if(abs(x)<305&&y>444&&y<598){p.to=x;p.wait=0;p.activity='Curious';burst(x,y,'✧',5);say(p.name+' heard you.');return}
+ burst(x,y,'✦',5);tone(784,.5,.025)
+}
+function draw(dt){
+ g.setTransform(1,0,0,1,0,0);g.drawImage(bg,0,0)
+ g.setTransform(D*Z,0,0,D*Z,X*D,Y*D)
+ const w=W/Z,h=H/Z,top=-Y/Z,night=.5+.5*cos((s.time+38)*TAU/360)
+ fill(-w/2,top,w,h,'rgba(14,17,61,'+(.56*night)+')')
+ if(mode==='sun')glow(-68,221,555,'#ffdb79bb')
+ for(let j=0;j<16;j++){let r=20+(t*14+j*26)%100
+ oval(295*sin(j*73),640+j*8,r,r*.062,'#c5fff521')}
+ g.setTransform(1,0,0,1,0,0);g.drawImage(land,0,0);g.setTransform(D*Z,0,0,D*Z,X*D,Y*D)
+ plant()
+ fill(-w/2,top,w,h,'rgba(8,15,54,'+(.34*night)+')')
+ for(let f of flowers)if(f.i<10)glow(f.x,f.y+42,88,'#ffcf7059')
+ glow(0,476,60,'#ffb02e50')
+ for(let i=0;i<(s.stones||0);i++){
+ let x=sin(i*1.2)*14,y=505+i*10
+ oval(x,y+2,12,5,'#39442c');oval(x,y,11,5,i%2?'#d6ab76':'#c8ae89');oval(x-2,y-2,6,1.5,'#fff6cc')}
+ for(let x of food)oval(x,ground(x)-8,11,11,'#ff7148')
+ for(let p of s.pets)pet(p)
+ for(let j=0;j<55;j++){
+ let x=w*.47*sin(j*37)+32*cos(t*.46+j),y=345+305*sin(j*23)+27*cos(t*.6-j),r=1.6+1.3*sin(t*1.6+j)
+ if(j%3===0)glow(x,y,r*6,'#faff7799')
+ oval(x,y,r,r,'#fffca9ca')}
+ if(mode==='rain'){
+ g.beginPath();for(let j=0;j<150;j++){let y=(t*560+j*237)%740-160,x=340*sin(j*234)-y*.09;g.moveTo(x,y);g.lineTo(x-1,y+11)}
+ g.strokeStyle='#dcffffa6';g.lineWidth=1.6;g.stroke()
+ if(Math.random()<.18)tone(440+Math.random()*560,.23,.012)
+ }
+ g.font='24px Georgia'
+ for(let p of particles){p.x+=dt*p.v;p.y+=dt*p.u;p.life-=dt;g.globalAlpha=clamp(p.life*140)/100;g.fillStyle=p.type==='♥'?'#ff9e92':'#fff5aa';g.fillText(p.type,p.x,p.y)}
+ g.globalAlpha=1;particles=particles.filter(p=>p.life>0)
+}
+let last=0,oldDay='',lastSave=0
+function frame(ms){
+ let dt=min(.08,(ms-last)/1000);last=ms;t+=dt
+ if(mode&&t>=until){$(mode).classList.remove('on');mode=''}
+ tick(dt);draw(dt)
+ let label='Day '+day()+'  ·  '+phase()
+ if(label!==oldDay){$('day').textContent=oldDay=label;if(enabled)tone(330,2)}
+ if(t>msgTime)say(s.water<=18?'The leaves are thirsty. Bring rain.':s.light<=18?'The bells need a little sun.':['Tap a honeyberry to drop it.','Try ringing the three bells in order.','Hum to call your little friends.','Tap the hollow to read your journal.','Tap the moss to lead a friend.'][floor(t/8)%5],7)
+ if(t>lastSave+8){lastSave=t;save()}
+ requestAnimationFrame(frame)
+}
+window.onresize=resize;window.onpagehide=save;document.onvisibilitychange=()=>document.hidden?save():away()
+s.lastTune=-1;for(let p of s.pets)p.jump=0
+resize();away();requestAnimationFrame(frame)
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline setup unavailable', error))
+}
+</script></html>
