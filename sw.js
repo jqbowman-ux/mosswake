@@ -1,6 +1,6 @@
 const base = self.registration.scope
 const prefix = 'mosswake:' + base + ':'
-const cacheName = prefix + 'v1'
+const cacheName = prefix + 'v2'
 const assets = ['index.html','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','favicon.png'].map(file => new URL(file,base).href)
 self.addEventListener('install', event => event.waitUntil(
   caches.open(cacheName).then(cache => cache.addAll(assets)).then(() => self.skipWaiting())

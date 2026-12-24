@@ -15,7 +15,18 @@ The game needs no build step, API keys, accounts for players, or external assets
 
 ## Play on iPad
 
-Open the published link in Safari and use **Share → Add to Home Screen**. Launch it once from the Home Screen while online so the game can cache its files. Turn sound on with the speaker button. Tap the little house to read the journal.
+Open the published link in Safari and use **Share → Add to Home Screen**. Launch it once from the Home Screen while online so the game can cache its files. Turn sound on with the speaker button. Tap the little house or book to cycle through memories and friendship counts. Each tap shows one line in the game.
+
+## Play together
+
+- Drag the big strawberry on **Feed** to a friend. You can also tap **Feed**, then tap a friend. The button always has another berry.
+- Pick a berry from the plant the same way. Watch the friends chew and send up hearts.
+- Tap a friend to cuddle, tap the moss to lead them, or tap **Hum** to gather them.
+- Rain and sunshine help new bells grow. Feeding and singing count toward friendship. More friends can move in after two and five growth cycles once each current resident has at least three shared moments.
+
+## Updating an existing island
+
+Replace the old files in the same repository. Keep the same URL, browser and site data to retain saves. This version keeps existing names and removes the name editor and pop-up journal. Reload online to let the new offline cache install.
 
 Progress lives in browser storage on the device. A different hosting domain, browser, or standalone app may have a separate save. Clearing site data can erase progress and offline files. The game does not sync saves.
 
